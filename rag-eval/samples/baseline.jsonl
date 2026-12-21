@@ -1,0 +1,10 @@
+# 基线检索结果：固定 500 字分块、无重叠、无重排（示意数据，用于演示评估流程）
+# 字段: id / query / relevant(正确片段) / retrieved(实际返回的片段与相似度分数)
+{"id":"q1","query":"Spring Boot 自动配置原理是什么","relevant":["doc-autoconfig"],"retrieved":[{"docId":"doc-overview","score":0.39},{"docId":"doc-starter","score":0.37},{"docId":"doc-annotation","score":0.36}]}
+{"id":"q2","query":"RAG 检索增强生成是什么","relevant":["doc-rag"],"retrieved":[{"docId":"doc-rag","score":0.41},{"docId":"doc-llm","score":0.40},{"docId":"doc-vector","score":0.35}]}
+{"id":"q3","query":"bge-m3 向量模型怎么用","relevant":["doc-bge"],"retrieved":[{"docId":"doc-llm","score":0.36},{"docId":"doc-embedding","score":0.33},{"docId":"doc-search","score":0.30}]}
+{"id":"q4","query":"JWT 登录鉴权流程","relevant":["doc-jwt"],"retrieved":[{"docId":"doc-jwt","score":0.52},{"docId":"doc-auth","score":0.48},{"docId":"doc-session","score":0.44}]}
+{"id":"q5","query":"Nacos 服务注册发现怎么做","relevant":["doc-nacos","doc-discovery"],"retrieved":[{"docId":"doc-nacos","score":0.49},{"docId":"doc-gateway","score":0.40},{"docId":"doc-cloud","score":0.38}]}
+{"id":"q6","query":"MyBatis-Plus 分页插件","relevant":["doc-mp"],"retrieved":[{"docId":"doc-jdbc","score":0.42},{"docId":"doc-mp","score":0.41},{"docId":"doc-sql","score":0.39}]}
+{"id":"q7","query":"HarmonyOS ArkTS 状态管理","relevant":["doc-arkts"],"retrieved":[{"docId":"doc-harmony","score":0.55},{"docId":"doc-arkts","score":0.50},{"docId":"doc-ui","score":0.31}]}
+{"id":"q8","query":"JMeter 怎么压测接口","relevant":["doc-jmeter"],"retrieved":[{"docId":"doc-test","score":0.37},{"docId":"doc-perf","score":0.35},{"docId":"doc-load","score":0.30}]}

@@ -1,0 +1,105 @@
+name: Showcase verification (isolated)
+on:
+  push:
+    branches:
+      - 'verify/showcase-20261224'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build and run existing tests
+        run: mvn --batch-mode verify
+      - name: Check test count
+        shell: python
+        run: |
+          import pathlib, xml.etree.ElementTree as ET
+          totals = []
+          for module in ["guard-core", "rag-eval", "guard-demo"]:
+              reports = pathlib.Path(module, "target", "surefire-reports").glob("TEST-*.xml")
+              suites = [ET.parse(p).getroot() for p in reports]
+              record = [sum(int(s.attrib.get(key, 0)) for s in suites) for key in ("tests", "failures", "errors", "skipped")]
+              print(module, record, "(tests, failures, errors, skipped)")
+              totals.append(record)
+          assert totals == [[50,0,0,0],[20,0,0,0],[13,0,0,0]], totals
+          print("PASS: all 83 existing tests")
+      - name: Reproduce synthetic RAG report
+        run: |
+          mvn -q -pl rag-eval compile exec:java -Dexec.args="--baseline rag-eval/samples/baseline.jsonl --optimized rag-eval/samples/optimized.jsonl --threshold 0.45 --top-k 3 --out rag-eval/target/showcase-report.md"
+          cmp rag-eval/samples/report.md rag-eval/target/showcase-report.md
+          echo "PASS: checked-in report matches actual CLI output"
+      - name: Run real local demonstration (synthetic only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -jar guard-demo/target/guard-demo-0.1.0-SNAPSHOT.jar --server.address=127.0.0.1 --server.port=18080 > /tmp/toolguard-demo.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/toolguard-demo.log | tail -n 12' EXIT
+          for i in $(seq 1 45); do
+            if curl --silent --fail http://127.0.0.1:18080/api/approvals >/dev/null; then break; fi
+            sleep 1
+          done
+          python3 - <<'PY'
+          import json, urllib.request, urllib.error
+          base = "http://127.0.0.1:18080/api"
+          def request(path, user="alice", role="student", body=None, post=False):
+              data = None if body is None else json.dumps(body, ensure_ascii=False).encode()
+              req = urllib.request.Request(base+path, data=data, method="POST" if post or body is not None else "GET",
+                   headers={"X-User-Id": user, "X-User-Roles":role, "Content-Type":"application/json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=5) as r:
+                      return r.status, json.load(r)
+              except urllib.error.HTTPError as e:
+                  return e.code, json.loads(e.read())
+          def chat(message):
+              code, value = request("/chat", body={"message":message})
+              assert code == 200, value
+              return value
+          def envelope(v):
+              return json.loads(v["traces"][0]["result"])
+          v=chat("查课 编译原理")
+          assert "CS301" in v["reply"], v
+          print("1 READ:", v["reply"])
+          v=chat("退课 CS301")
+          p=envelope(v)
+          assert p["status"]=="pending_approval" and p["approvalStatus"]=="PENDING", p
+          aid=p["approvalId"]
+          print("2 WRITE:", p["status"], p["approvalStatus"], "approval bound to alice/cancelCourse/arguments")
+          code, value=request("/approvals/"+aid+"/approve", post=True)
+          assert code==403, (code,value)
+          print("3 STUDENT APPROVAL:", code)
+          code, value=request("/approvals/"+aid+"/approve", user="teacher", role="approver",post=True)
+          assert code==200 and value["status"]=="APPROVED", (code,value)
+          print("4 HUMAN APPROVAL:",value["status"])
+          v=chat("退课 CS301")
+          assert "（模拟）已退选课程 CS301" in v["reply"],v
+          print("5 RESUBMIT:",v["reply"])
+          v=chat("退课 CS301")
+          new=envelope(v)
+          assert new["status"]=="pending_approval" and new["approvalId"]!=aid, new
+          print("6 REPLAY:",new["status"],"new approval required")
+          v=chat("执行 whoami")
+          assert envelope(v)["status"]=="denied",v
+          print("7 EXEC:",envelope(v)["status"])
+          code, audit=request("/audit?limit=20")
+          assert code==200, audit
+          actual=[(x["toolName"],x["decision"],x["executed"]) for x in audit]
+          expected=[("searchCourses","ALLOW",True),("cancelCourse","REQUIRE_APPROVAL",False),
+                    ("cancelCourse","REQUIRE_APPROVAL",True),("cancelCourse","REQUIRE_APPROVAL",False),
+                    ("runMaintenanceCommand","DENY",False)]
+          assert actual == expected, actual
+          print("8 AUDIT:",json.dumps(actual,ensure_ascii=False))
+          print("PASS: local no-key demo, single-use approval, refusal and audit; all tool side effects are simulated")
+          PY
